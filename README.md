@@ -173,7 +173,7 @@ docker compose run --rm helper erasure
 docker compose run --rm helper check resilience
 ```
 
-![](08_resilience.png)
+![](static/img/08_resilience.png)
 
 ## 9. Analytics + S3 Select 
 
