@@ -15,6 +15,8 @@ pip install -r requirements.txt
 python3 -m uvicorn api:app --host 0.0.0.0 --port 8000
 ```
 
+![](static/img/00_run_api.png)
+
 ### Проверка
 
 ```
@@ -44,7 +46,7 @@ echo 'DocVault public example' | docker compose exec -T worker mc pipe local/doc
 docker compose run --rm helper check structure
 ```
 
-![](static/img/02_structure.png)
+![](static/img/02a_structure.png)
 
 
 ## 3. Версионирование
