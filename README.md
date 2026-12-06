@@ -8,6 +8,12 @@
 
 Запуск  
 ```bash 
+docker compose build --no-cache
+docker compose up -d
+docker compose run --rm helper reset
+
+docker compose run --rm helper check infrastructure
+
 export AWS_ACCESS_KEY_ID=minioadmin 
 export AWS_SECRET_ACCESS_KEY=minioadmin   
 
@@ -15,7 +21,8 @@ pip install -r requirements.txt
 python3 -m uvicorn api:app --host 0.0.0.0 --port 8000
 ```
 
-![](static/img/00_run_api.png)
+
+![](static/img/00b_run_api.png)
 
 ### Проверка
 
@@ -31,7 +38,7 @@ docker compose run --rm helper check api
 ```
 docker compose cp ./static/contract.pdf worker:/tmp/contract.pdf
 
-docker compose exec worker mc cp \
+docker compose exec -T worker mc cp \
   --attr 'Content-Type=application/pdf;X-Amz-Meta-Owner=user-12345;X-Amz-Meta-Filename=contract.pdf' \
   --tags 'type=original&visibility=private' \
   /tmp/contract.pdf \
@@ -145,7 +152,9 @@ docker compose exec worker mc cp \
   /tmp/contract.pdf \
   local/docvault/docs/user-12345/originals/contract.pdf
 
-docker compose exec worker mc stat "local/docvault/docs/user-12345/converted/text/contract.txt"
+docker compose exec worker mc stat "local/docvault/docs/user-12345/converted/text/contract.txt"  
+
+docker compose exec worker mc cat "local/docvault/docs/user-12345/converted/text/contract.txt"
 ```
 
 ### Проверка
@@ -164,9 +173,7 @@ docker compose run --rm helper erasure
 docker compose run --rm helper check resilience
 ```
 
-![](static/img/08a_resilience.png)
-
-![](static/img/08b_resilience.png)
+![](08_resilience.png)
 
 ## 9. Analytics + S3 Select 
 
@@ -184,31 +191,6 @@ docker compose run --rm helper check select
 
 
 ## Финальная проверка
-В helper check all секции structure и versioning конфликтуют, поэтому получается, что проходит только 1 из 2х тестов  
-
-```
-=== 2. Структура и метаданные ===
-[FAIL] docs/user-12345/originals/contract.pdf не найден
-
-=== 3. Версионирование ===
-[OK]   версионирование включено
-[OK]   5 версий (≥3)
-[OK]   delete marker есть
-[OK]   restore by versionId: объект снова доступен
-```
-
-Заметил, что helper после versioning удаляет маркер и обмен секций местами помог 
-```
-=== 3. Версионирование ===
-[OK]   версионирование включено
-[OK]   5 версий (≥3)
-[OK]   delete marker есть
-[OK]   restore by versionId: объект снова доступен
-
-=== 2. Структура и метаданные ===
-[OK]   docs/user-12345/originals/contract.pdf существует
-```
-
 ```  
 # Чтобы прошел п. 2
 docker compose exec worker mc rm local/docvault/docs/user-12345/originals/contract.pdf

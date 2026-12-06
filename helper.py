@@ -31,24 +31,46 @@ def wait_minio():
     return False
 
 
+def wait_cold():
+    for _ in range(15):
+        stdout, returncode = run("mc alias set cold http://minio-cold:9000 minioadmin minioadmin")
+        if returncode == 0:
+            return True
+        time.sleep(2)
+    return False
+
+
 def reset():
     print("Остановка minio...")
     sh("docker stop s3-minio")
+    sh("docker stop s3-minio-cold")
     print("Очистка дисков...")
-    sh("for d in /app/drive1 /app/drive2 /app/drive3 /app/drive4; do find $d -mindepth 1 -delete; done")
+    sh("for d in /app/drive1 /app/drive2 /app/drive3 /app/drive4 /app/drive-cold; do find $d -mindepth 1 -delete; done")
     print("Запуск minio...")
     sh("docker start s3-minio")
-    wait_minio()
+    sh("docker start s3-minio-cold")
+
+    # Ждем запуска обоих хранилищ
+    if not wait_minio() or not wait_cold():
+        print("ОШИБКА: MinIO или MinIO-Cold не запустились за 30 секунд.")
+        sys.exit(1)
+
+    # 1. Настраиваем 2 алиаса
+    run("mc alias set local http://minio:9000 minioadmin minioadmin")
+    run("mc alias set cold http://minio-cold:9000 minioadmin minioadmin")
+
+    # 2. Создаем бакеты в нужных хранилищах
     run("mc mb --ignore-existing local/docvault")
-    run("mc mb --ignore-existing local/docvault-cold")
+    run("mc mb --ignore-existing cold/docvault-cold")
+
+    # 3. Настраиваем Tier
     out, _ = run("mc ilm tier ls local")
     if "COLD" not in out:
+        print("Регистрация уровня COLD...")
         run("mc ilm tier add minio local COLD "
-            "--endpoint http://minio:9000 "
+            "--endpoint http://minio-cold:9000 "
             "--access-key minioadmin --secret-key minioadmin "
-            "--bucket docvault-cold "
-            "--storage-class STANDARD "
-            "--region ru-central1")
+            "--bucket docvault-cold")
 
     # Автонастройка событий
     print("Настройка вебхуков и событий...")
@@ -56,7 +78,6 @@ def reset():
         "endpoint=http://worker:8090 queue_limit=10000")
     run("mc admin service restart local")
     wait_minio()
-    run("mc alias set local http://minio:9000 minioadmin minioadmin")
     run("mc event add local/docvault arn:minio:sqs::primary:webhook "
         "--event put --prefix docs/ --suffix .pdf")
 
@@ -72,6 +93,7 @@ def check(scenarios):
 
 def erasure():
     print("=== EC test ===")
+    run("mc alias set local http://minio:9000 minioadmin minioadmin")
     key = "docs/erasure-test/originals/test.pdf"
     with open("/tmp/e.pdf", "wb") as f:
         f.write(b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"

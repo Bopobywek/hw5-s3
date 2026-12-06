@@ -94,9 +94,32 @@ def check_infrastructure(s3):
         skip("mc admin info: статус не удалось распарсить (проверьте вручную)")
 
 
-# ---------- 2. Структура ----------
+# ---------- 2. Версионирование ----------
+def check_versioning(s3):
+    print("\n=== 2. Версионирование ===")
+    if s3.get_bucket_versioning(Bucket=BUCKET).get("Status") != "Enabled":
+        bad("версионирование не включено"); return
+    ok("версионирование включено")
+    r = s3.list_object_versions(Bucket=BUCKET,
+                                Prefix="docs/user-12345/originals/contract.pdf")
+    v = r.get("Versions", [])
+    ok(f"{len(v)} версий (≥3)") if len(v) >= 3 else bad(f"{len(v)} версий, нужно ≥3")
+    markers = [m for m in r.get("DeleteMarkers", []) if m.get("IsLatest")]
+    if not markers:
+        skip("нет delete marker (удалите contract.pdf для проверки restore)"); return
+    ok("delete marker есть")
+    m = markers[0]
+    s3.delete_object(Bucket=BUCKET, Key=m["Key"], VersionId=m["VersionId"])
+    try:
+        s3.head_object(Bucket=BUCKET, Key=m["Key"])
+        ok("restore by versionId: объект снова доступен")
+    except ClientError:
+        bad("после удаления delete marker объект недоступен")
+
+
+# ---------- 3. Структура ----------
 def check_structure(s3):
-    print("\n=== 2. Структура и метаданные ===")
+    print("\n=== 3. Структура и метаданные ===")
     key = "docs/user-12345/originals/contract.pdf"
     if not exists(s3, key):
         bad(f"{key} не найден"); return
@@ -116,29 +139,6 @@ def check_structure(s3):
         else bad(f"tag visibility={tags.get('visibility')!r}")
     ok("public/example.txt существует") if exists(s3, "public/example.txt") \
         else bad("public/example.txt не найден (нужен для access)")
-
-
-# ---------- 3. Версионирование ----------
-def check_versioning(s3):
-    print("\n=== 3. Версионирование ===")
-    if s3.get_bucket_versioning(Bucket=BUCKET).get("Status") != "Enabled":
-        bad("версионирование не включено"); return
-    ok("версионирование включено")
-    r = s3.list_object_versions(Bucket=BUCKET,
-                                Prefix="docs/user-12345/originals/contract.pdf")
-    v = r.get("Versions", [])
-    ok(f"{len(v)} версий (≥3)") if len(v) >= 3 else bad(f"{len(v)} версий, нужно ≥3")
-    markers = [m for m in r.get("DeleteMarkers", []) if m.get("IsLatest")]
-    if not markers:
-        skip("нет delete marker (удалите contract.pdf для проверки restore)"); return
-    ok("delete marker есть")
-    m = markers[0]
-    s3.delete_object(Bucket=BUCKET, Key=m["Key"], VersionId=m["VersionId"])
-    try:
-        s3.head_object(Bucket=BUCKET, Key=m["Key"])
-        ok("restore by versionId: объект снова доступен")
-    except ClientError:
-        bad("после удаления delete marker объект недоступен")
 
 
 # ---------- 4. Multipart ----------
